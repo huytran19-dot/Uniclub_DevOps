@@ -1,0 +1,55 @@
+# ==============================================================================
+# Uniclub E-Commerce - Database Server Deployment (VM: unc-db)
+# Triển khai độc lập MySQL 8.4 trên máy chủ DB, chỉ mở cổng qua Tailscale IP
+# Hướng dẫn:
+#   1. Copy .env.example -> .env và điền TAILSCALE_IP của VM unc-db
+#   2. Chuẩn bị ./secret/db_root_password.txt, ./secret/db_password.txt và ./mysql-init/
+#   3. Chạy: docker compose up -d
+# ==============================================================================
+
+services:
+  mysql:
+    image: mysql:8.4.13
+    container_name: uniclub-mysql-prod
+    restart: unless-stopped
+    secrets:
+      - db_root_password
+      - db_password
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-uniclub}
+      MYSQL_USER: ${MYSQL_USER:-uniclub_user}
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+    ports:
+      # Bind cứng vào IP Tailscale của VM unc-db để không lộ cổng 3306 ra Internet
+      - "${TAILSCALE_IP}:3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+        reservations:
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u ${MYSQL_USER:-uniclub_user} -p$$(cat /run/secrets/db_password)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mysql_data:
+
+secrets:
+  db_root_password:
+    file: ./secret/db_root_password.txt
+  db_password:
+    file: ./secret/db_password.txt

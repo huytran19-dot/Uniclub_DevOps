@@ -1,0 +1,10 @@
+vulnerabilities:
+  - id: CVE-2026-47884
+    expired_at: 2027-03-31
+    statement: "Not affected: UniClub backend is a JSON REST API and does not use Spring XsltView; fixed version 7.0.9 requires major Spring Boot 4 migration."
+  - id: CVE-2026-47890
+    expired_at: 2027-03-31
+    statement: "Not affected: UniClub backend does not expose Server-Sent Events (SSE) with view rendering; scheduled for Spring Boot 4 upgrade."
+  - id: CVE-2026-59313
+    expired_at: 2027-03-31
+    statement: "Not affected: UniClub backend does not use Spring MVC SSE streams; scheduled for Spring Boot 4 upgrade."
