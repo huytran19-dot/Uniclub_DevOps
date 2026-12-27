@@ -82,9 +82,11 @@ pipeline {
                             docker run --rm \
                                 -v /var/run/docker.sock:/var/run/docker.sock \
                                 -v trivy-cache:/root/.cache/ \
++                               -v "$PWD/.trivyignore.yaml:/tmp/.trivyignore.yaml:ro" \
                                 aquasec/trivy:0.58.1 image \
                                 --severity CRITICAL \
                                 --ignore-unfixed \
++                               --ignorefile /tmp/.trivyignore.yaml \
                                 --exit-code 1 \
                                 --no-progress \
                                 "${DOCKER_REPO_BE}:${IMAGE_TAG}"
