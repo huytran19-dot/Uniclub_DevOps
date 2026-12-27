@@ -32,7 +32,7 @@ pipeline {
 
         stage('2. Backend Unit Tests') {
             steps {
-                sh '''
+                sh '''#!/bin/bash
                     set -euo pipefail
                     mkdir -p "$HOME/.m2"
                     docker run --rm \
@@ -56,7 +56,7 @@ pipeline {
             parallel {
                 stage('Build Backend') {
                     steps {
-                        sh '''
+                        sh '''#!/bin/bash
                             set -euo pipefail
                             docker build -t "${DOCKER_REPO_BE}:${IMAGE_TAG}" ./uniclub-be
                         '''
@@ -64,7 +64,7 @@ pipeline {
                 }
                 stage('Build Frontend') {
                     steps {
-                        sh '''
+                        sh '''#!/bin/bash
                             set -euo pipefail
                             docker build -t "${DOCKER_REPO_FE}:${IMAGE_TAG}" ./uniclub-fe
                         '''
@@ -77,7 +77,7 @@ pipeline {
             parallel {
                 stage('Scan Backend Image') {
                     steps {
-                        sh '''
+                        sh '''#!/bin/bash
                             set -euo pipefail
                             docker run --rm \
                                 -v /var/run/docker.sock:/var/run/docker.sock \
@@ -93,7 +93,7 @@ pipeline {
                 }
                 stage('Scan Frontend Image') {
                     steps {
-                        sh '''
+                        sh '''#!/bin/bash
                             set -euo pipefail
                             docker run --rm \
                                 -v /var/run/docker.sock:/var/run/docker.sock \
@@ -120,7 +120,7 @@ pipeline {
                     usernameVariable: 'DOCKER_USER',
                     passwordVariable: 'DOCKER_PASS'
                 )]) {
-                    sh '''
+                    sh '''#!/bin/bash
                         set -euo pipefail
                         echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
                         trap 'docker logout' EXIT
@@ -143,7 +143,7 @@ pipeline {
             }
             steps {
                 sshagent(credentials: ['app-server-ssh']) {
-                    sh '''
+                    sh '''#!/bin/bash
                         set -euo pipefail
                         ssh -o BatchMode=yes "${APP_SERVER_USR}@${APP_SERVER_IP}" bash -s -- "${APP_DIR}" "${IMAGE_TAG}" << 'REMOTE_SCRIPT'
 set -euo pipefail
@@ -207,7 +207,7 @@ REMOTE_SCRIPT
 
     post {
         always {
-            sh '''
+            sh '''#!/bin/bash
                 if [ -n "${IMAGE_TAG:-}" ]; then
                     docker rmi "${DOCKER_REPO_BE}:${IMAGE_TAG}" "${DOCKER_REPO_FE}:${IMAGE_TAG}" >/dev/null 2>&1 || true
                 fi
