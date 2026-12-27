@@ -1,0 +1,109 @@
+# ==============================================================================
+# Uniclub E-Commerce - Application Server Deployment (VM: unc-appserver)
+# Chạy Backend (Spring Boot) + Frontend (Nginx) từ Docker Registry
+# Kết nối tới VM DB (unc-db) qua mạng Tailscale
+# Hướng dẫn:
+#   1. Copy .env.example -> .env và điền biến môi trường (TAILSCALE_IP, DB_HOST, ...)
+#   2. Chuẩn bị ./secret/{db_password,jwt_secret,vnpay_hash_secret,r2_secret_key}.txt
+#   3. Chạy: docker compose pull && docker compose up -d
+# ==============================================================================
+
+services:
+  backend:
+    image: ${DOCKER_REGISTRY_USER:-ghcr.io/huytran19-dot}/uniclub-be:${IMAGE_TAG:-latest}
+    container_name: uniclub-backend
+    restart: unless-stopped
+    ports:
+      # Chỉ bind localhost để phục vụ healthcheck/curl nội bộ trên VM, không mở ra 0.0.0.0
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    secrets:
+      - db_password
+      - jwt_secret
+      - vnpay_hash_secret
+      - r2_secret_key
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_CONFIG_IMPORT=optional:configtree:/run/secrets/
+      - DB_HOST=${DB_HOST:-unc-db}
+      - DB_PORT=${DB_PORT:-3306}
+      - MYSQL_HOST=${DB_HOST:-unc-db}
+      - MYSQL_PORT=${DB_PORT:-3306}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-uniclub}
+      - MYSQL_USER=${MYSQL_USER:-uniclub_user}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://${DB_HOST:-unc-db}:${DB_PORT:-3306}/${MYSQL_DATABASE:-uniclub}
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-uniclub_user}
+      # Các secret (db_password, jwt_secret, vnpay_hash_secret, r2_secret_key) được Spring ConfigTree đọc từ /run/secrets/
+      - JWT_EXPIRATION=${JWT_EXPIRATION:-86400000}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-uniclub-images}
+      - R2_PUBLIC_URL=${R2_PUBLIC_URL:-}
+      - VNPAY_TMN_CODE=${VNPAY_TMN_CODE:-}
+      - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost/payment/vnpay-return}
+      - VNPAY_IPN_URL=${VNPAY_IPN_URL:-http://localhost/api/vnpay/ipn}
+      - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
+      - SENDER_EMAIL=${SENDER_EMAIL:-no-reply@uniclub.local}
+      - TESTING_ENABLED=${TESTING_ENABLED:-false}
+    networks:
+      - uniclub-network
+    deploy:
+      resources:
+        limits:
+          memory: 1200M
+        reservations:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    image: ${DOCKER_REGISTRY_USER:-ghcr.io/huytran19-dot}/uniclub-fe:${IMAGE_TAG:-latest}
+    container_name: uniclub-frontend
+    restart: unless-stopped
+    ports:
+      # Bind cứng vào IP Tailscale của VM unc-appserver
+      - "${TAILSCALE_IP}:80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - uniclub-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  uniclub-network:
+    driver: bridge
+
+secrets:
+  db_password:
+    file: ./secret/db_password.txt
+  jwt_secret:
+    file: ./secret/jwt_secret.txt
+  vnpay_hash_secret:
+    file: ./secret/vnpay_hash_secret.txt
+  r2_secret_key:
+    file: ./secret/r2_secret_key.txt
